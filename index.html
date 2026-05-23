@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MiMo Sentiment Engine — Batch Crypto Sentiment Analysis</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#09090b;--bg2:#0f1011;--bg3:#18181b;--bg4:#27272a;
+      --fg:#fafafa;--fg2:#a1a1aa;--fg3:#71717a;
+      --accent:#8b5cf6;--accent2:#7c3aed;--accent-glow:rgba(139,92,246,.15);
+      --green:#22c55e;--blue:#3b82f6;--orange:#f59e0b;--red:#ef4444;--cyan:#06b6d4;
+      --border:rgba(255,255,255,.06);--border2:rgba(255,255,255,.12);
+      --sans:'Inter',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;
+    }
+    body{font-family:var(--sans);background:var(--bg);color:var(--fg);line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh}
+
+    nav{position:sticky;top:0;z-index:50;background:rgba(9,9,11,.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:0 24px;height:52px;display:flex;align-items:center;justify-content:space-between}
+    nav .logo{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px} nav .logo span{color:var(--accent)}
+
+    .banner{background:linear-gradient(90deg,rgba(139,92,246,.08),rgba(59,130,246,.08));border-bottom:1px solid var(--border);padding:10px 24px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg2)}
+    .banner .dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+    .container{max-width:1400px;margin:0 auto;padding:20px 24px}
+
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+    .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px}
+    @media(max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr}}
+
+    .panel{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+    .panel-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+    .panel-header h3{font-size:14px;font-weight:600}
+    .panel-body{padding:18px}
+
+    .btn{padding:8px 16px;border-radius:7px;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;border:1px solid var(--border);background:var(--bg3);color:var(--fg);font-family:var(--sans);display:inline-flex;align-items:center;gap:6px}
+    .btn:hover{border-color:var(--border2);background:var(--bg4)}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    .btn-primary:hover{background:var(--accent2)}
+    .btn-sm{padding:5px 10px;font-size:12px}
+    .btn-group{display:flex;gap:6px;flex-wrap:wrap}
+
+    textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;color:var(--fg);font-family:var(--sans);font-size:13px;resize:vertical;outline:none}
+    textarea:focus{border-color:var(--accent)}
+
+    .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:500}
+    .badge-bull{background:rgba(34,197,94,.12);color:var(--green)}
+    .badge-bear{background:rgba(239,68,68,.12);color:var(--red)}
+    .badge-neutral{background:rgba(161,161,170,.12);color:var(--fg2)}
+
+    .sentiment-item{padding:12px;border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:flex-start}
+    .sentiment-item:last-child{border-bottom:none}
+    .sentiment-score{width:48px;height:48px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;font-family:var(--mono);flex-shrink:0}
+    .sentiment-score.high{background:rgba(34,197,94,.12);color:var(--green)}
+    .sentiment-score.mid{background:rgba(245,158,11,.12);color:var(--orange)}
+    .sentiment-score.low{background:rgba(239,68,68,.12);color:var(--red)}
+    .sentiment-text{flex:1;font-size:13px;color:var(--fg2);line-height:1.6}
+    .sentiment-meta{font-size:11px;color:var(--fg3);margin-top:4px}
+
+    .signal-card{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:8px}
+    .signal-card h4{font-size:13px;font-weight:600;margin-bottom:4px}
+    .signal-card p{font-size:12px;color:var(--fg2);line-height:1.6}
+
+    .progress{height:3px;background:var(--bg4);margin-bottom:12px;border-radius:2px;overflow:hidden}
+    .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--blue));transition:width .3s;width:0}
+
+    .markdown-body{font-size:13px;line-height:1.7;color:var(--fg2)}
+    .markdown-body h1,.markdown-body h2,.markdown-body h3{color:var(--fg);margin:12px 0 6px}
+    .markdown-body code{font-family:var(--mono);background:var(--bg);padding:2px 6px;border-radius:4px;font-size:12px}
+    .markdown-body ul{padding-left:20px}
+
+    .kpi{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px}
+    .kpi-label{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--fg3);margin-bottom:4px}
+    .kpi-value{font-size:22px;font-weight:700;font-family:var(--mono)}
+
+    .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .chart-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:18px}
+    .chart-card h3{font-size:13px;font-weight:600;margin-bottom:12px}
+    .chart-card canvas{max-height:220px}
+
+    .sample-tweets{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+    .sample-tweet{padding:4px 10px;border-radius:20px;font-size:11px;cursor:pointer;border:1px solid var(--border);background:var(--bg);color:var(--fg3);transition:all .15s}
+    .sample-tweet:hover{border-color:var(--accent);color:var(--accent)}
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="logo"><span>◆</span> MiMo Sentiment Engine</div>
+  <span style="font-size:12px;color:var(--fg3)" id="nav-status">Ready</span>
+</nav>
+
+<div class="banner">
+  <div class="dot"></div>
+  Built with <strong style="margin:0 3px">MiMo API</strong> — Batch sentiment analysis with real-time signal generation
+</div>
+
+<div class="container">
+  <!-- KPIs -->
+  <div class="grid-3" style="margin-bottom:16px">
+    <div class="kpi"><div class="kpi-label">Analyzed</div><div class="kpi-value" id="kpi-total">0</div></div>
+    <div class="kpi"><div class="kpi-label">Avg Sentiment</div><div class="kpi-value" id="kpi-avg">—</div></div>
+    <div class="kpi"><div class="kpi-label">API Calls</div><div class="kpi-value" id="kpi-calls">0</div></div>
+  </div>
+
+  <!-- Input -->
+  <div class="panel" style="margin-bottom:16px">
+    <div class="panel-header">
+      <h3>📝 Input</h3>
+      <div class="btn-group">
+        <button class="btn btn-sm" onclick="loadSample()">Load Sample Batch</button>
+        <button class="btn btn-sm" onclick="clearAll()">Clear</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <textarea id="input-text" rows="6" placeholder="Paste tweets, messages, or text to analyze. One item per line for batch processing.&#10;&#10;Or click 'Load Sample Batch' for demo data."></textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary" id="btn-analyze" onclick="analyzeBatch()">⚡ Analyze Batch</button>
+        <button class="btn" onclick="analyzeWithNarratives()">📊 Deep Analysis (5 API calls)</button>
+        <button class="btn" onclick="generateSignals()">🎯 Generate Trading Signals</button>
+        <span id="analyze-status" style="font-size:12px;color:var(--fg3)"></span>
+      </div>
+      <div class="progress" id="progress" style="display:none;margin-top:10px"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="grid-2">
+    <div class="chart-card">
+      <h3>📈 Sentiment Distribution</h3>
+      <canvas id="chart-dist"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>🎯 Sentiment by Category</h3>
+      <canvas id="chart-categories"></canvas>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-header"><h3>📊 Sentiment Results</h3></div>
+      <div class="panel-body" id="results-list" style="max-height:400px;overflow-y:auto;padding:0">
+        <div style="text-align:center;padding:40px;color:var(--fg3);font-size:13px">Analyze text to see results here.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header"><h3>🤖 AI Narrative Analysis</h3></div>
+      <div class="panel-body" id="narrative-output" style="max-height:400px;overflow-y:auto">
+        <div style="text-align:center;padding:40px;color:var(--fg3);font-size:13px">Run deep analysis to see AI-generated narratives.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trading Signals -->
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-header"><h3>🎯 AI Trading Signals</h3></div>
+    <div class="panel-body" id="signals-output">
+      <div style="text-align:center;padding:20px;color:var(--fg3);font-size:13px">Generate signals based on sentiment analysis.</div>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="panel" style="margin-top:16px">
+    <div class="panel-header">
+      <h3>📋 Analysis History</h3>
+      <button class="btn btn-sm" onclick="exportHistory()">📥 Export</button>
+    </div>
+    <div class="panel-body" id="history-list" style="max-height:300px;overflow-y:auto;padding:0"></div>
+  </div>
+</div>
+
+<script>
+let totalCalls = 0, totalTokens = 0;
+let sentimentResults = [];
+let history = JSON.parse(localStorage.getItem('mimo_sentiment_history') || '[]');
+
+const HIST_KEY = 'mimo_sentiment_history';
+
+// Charts
+let chartDist, chartCategories;
+
+function initCharts() {
+  const gridColor = 'rgba(255,255,255,0.04)';
+  const tickColor = '#71717a';
+
+  chartDist = new Chart(document.getElementById('chart-dist'), {
+    type: 'doughnut',
+    data: { labels: ['Bullish', 'Bearish', 'Neutral'], datasets: [{ data: [0, 0, 0], backgroundColor: ['#22c55e', '#ef4444', '#71717a'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { color: tickColor, font: { size: 11 } } } } }
+  });
+
+  chartCategories = new Chart(document.getElementById('chart-categories'), {
+    type: 'bar',
+    data: { labels: [], datasets: [{ label: 'Sentiment Score', data: [], backgroundColor: [], borderRadius: 4 }] },
+    options: { responsive: true, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { grid: { color: gridColor }, ticks: { color: tickColor }, min: -1, max: 1 }, y: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11 } } } } }
+  });
+}
+
+// ── API ──
+async function callMiMo(messages, maxTokens = 2048) {
+  const res = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, model: 'mimo-v2.5-pro', max_completion_tokens: maxTokens }),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  const usage = data.usage || {};
+  totalCalls++;
+  totalTokens += (usage.total_tokens || 0);
+  document.getElementById('kpi-calls').textContent = totalCalls;
+  return data.choices?.[0]?.message?.content || '';
+}
+
+// ── Batch Analyze ──
+async function analyzeBatch() {
+  const text = document.getElementById('input-text').value.trim();
+  if (!text) return;
+  const items = text.split('\n').filter(l => l.trim());
+  if (!items.length) return;
+
+  const btn = document.getElementById('btn-analyze');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Analyzing...';
+  const status = document.getElementById('analyze-status');
+  const progress = document.getElementById('progress');
+  progress.style.display = 'block';
+
+  sentimentResults = [];
+
+  // Batch in groups of 10
+  const batchSize = 10;
+  for (let i = 0; i < items.length; i += batchSize) {
+    const batch = items.slice(i, i + batchSize);
+    const pct = Math.round((i / items.length) * 100);
+    document.getElementById('progress-fill').style.width = pct + '%';
+    status.textContent = `Analyzing ${i + batch.length}/${items.length}...`;
+    status.style.color = 'var(--orange)';
+
+    try {
+      const result = await callMiMo([
+        { role: 'system', content: 'You are a crypto sentiment analyst. Analyze each text and return a JSON array with objects: {text, sentiment: "bullish"|"bearish"|"neutral", score: 0-1, category: "defi"|"nft"|"trading"|"technology"|"macro"|"general", keyPhrases: [string]}. Be precise.' },
+        { role: 'user', content: `Analyze sentiment for these ${batch.length} items:\n\n${batch.map((t, j) => `${j + 1}. ${t}`).join('\n')}\n\nReturn JSON array.` }
+      ]);
+
+      let parsed = [];
+      try { parsed = JSON.parse(result.match(/\[[\s\S]*\]/)?.[0] || '[]'); } catch {}
+      parsed.forEach((p, j) => { p.original = batch[j]; });
+      sentimentResults.push(...parsed);
+    } catch (e) {
+      status.textContent = 'Error: ' + e.message;
+      status.style.color = 'var(--red)';
+    }
+  }
+
+  document.getElementById('progress-fill').style.width = '100%';
+  status.textContent = `✓ ${sentimentResults.length} items analyzed`;
+  status.style.color = 'var(--green)';
+
+  renderResults();
+  updateCharts();
+  saveToHistory(items.length);
+
+  btn.disabled = false; btn.innerHTML = '⚡ Analyze Batch';
+  setTimeout(() => { progress.style.display = 'none'; document.getElementById('progress-fill').style.width = '0'; }, 1500);
+}
+
+// ── Deep Analysis (multiple calls) ──
+async function analyzeWithNarratives() {
+  if (!sentimentResults.length) { await analyzeBatch(); }
+  if (!sentimentResults.length) return;
+
+  const status = document.getElementById('analyze-status');
+  status.textContent = 'Running deep analysis (5 calls)...';
+  status.style.color = 'var(--orange)';
+
+  const narrativeOutput = document.getElementById('narrative-output');
+  narrativeOutput.innerHTML = '<div style="text-align:center;padding:20px"><span class="spinner"></span></div>';
+
+  const texts = sentimentResults.map(r => r.original || r.text).join('\n');
+  const summary = sentimentResults.map(r => `${r.sentiment}(${r.score})`).join(', ');
+
+  const reports = [];
+
+  // Call 1: Overall narrative
+  try {
+    const r1 = await callMiMo([
+      { role: 'system', content: 'Analyze the overall crypto market sentiment narrative. Identify dominant themes and mood.' },
+      { role: 'user', content: `Sentiment data: ${summary}\n\nOriginal texts:\n${texts}\n\nProvide narrative analysis.` }
+    ]);
+    reports.push('### Overall Narrative\n\n' + r1);
+  } catch {}
+
+  // Call 2: Risk assessment
+  try {
+    const r2 = await callMiMo([
+      { role: 'system', content: 'Assess risk levels from the sentiment data. Identify potential red flags or extreme sentiment.' },
+      { role: 'user', content: `Sentiment: ${summary}\n\nTexts:\n${texts}\n\nRisk assessment:` }
+    ]);
+    reports.push('### Risk Assessment\n\n' + r2);
+  } catch {}
+
+  // Call 3: Narrative themes
+  try {
+    const r3 = await callMiMo([
+      { role: 'system', content: 'Identify the top 3 narrative themes (e.g., "DeFi summer", "NFT crash", "institutional adoption"). Explain each.' },
+      { role: 'user', content: `Texts:\n${texts}\n\nIdentify themes:` }
+    ]);
+    reports.push('### Key Themes\n\n' + r3);
+  } catch {}
+
+  // Call 4: Contrarian signals
+  try {
+    const r4 = await callMiMo([
+      { role: 'system', content: 'Identify any contrarian signals — when crowd sentiment might be wrong. Look for extreme readings.' },
+      { role: 'user', content: `Sentiment: ${summary}\n\nFind contrarian signals:` }
+    ]);
+    reports.push('### Contrarian Signals\n\n' + r4);
+  } catch {}
+
+  // Call 5: Actionable summary
+  try {
+    const r5 = await callMiMo([
+      { role: 'system', content: 'Write a concise actionable summary: what does this sentiment data mean for a crypto trader? Bull/bear/neutral with confidence.' },
+      { role: 'user', content: `All analyses:\n${reports.join('\n\n')}\n\nProvide actionable summary:` }
+    ]);
+    reports.push('### Actionable Summary\n\n' + r5);
+  } catch {}
+
+  narrativeOutput.innerHTML = '<div class="markdown-body">' + marked.parse(reports.join('\n\n---\n\n')) + '</div>';
+  status.textContent = `✓ Deep analysis complete — 5 calls`;
+  status.style.color = 'var(--green)';
+}
+
+// ── Trading Signals ──
+async function generateSignals() {
+  if (!sentimentResults.length) return;
+
+  const status = document.getElementById('analyze-status');
+  status.textContent = 'Generating trading signals...';
+  status.style.color = 'var(--orange)';
+
+  const signalsOutput = document.getElementById('signals-output');
+  signalsOutput.innerHTML = '<div style="text-align:center;padding:20px"><span class="spinner"></span></div>';
+
+  const bullCount = sentimentResults.filter(r => r.sentiment === 'bullish').length;
+  const bearCount = sentimentResults.filter(r => r.sentiment === 'bearish').length;
+  const avgScore = sentimentResults.reduce((s, r) => s + (r.score || 0.5), 0) / sentimentResults.length;
+
+  try {
+    const signals = await callMiMo([
+      { role: 'system', content: 'Generate 3-5 trading signals based on sentiment data. Return JSON array: {asset, direction: "long"|"short"|"hold", confidence: 0-100, reasoning, timeframe}. Be realistic.' },
+      { role: 'user', content: `Sentiment: ${bullCount} bullish, ${bearCount} bearish, avg score: ${avgScore.toFixed(2)}\n\nData: ${JSON.stringify(sentimentResults.slice(0, 20))}\n\nGenerate signals as JSON.` }
+    ], 2000);
+
+    let parsed = [];
+    try { parsed = JSON.parse(signals.match(/\[[\s\S]*\]/)?.[0] || '[]'); } catch {}
+
+    signalsOutput.innerHTML = parsed.map(s => `
+      <div class="signal-card">
+        <h4>${s.asset || 'BTC'} <span class="badge ${s.direction === 'long' ? 'badge-bull' : s.direction === 'short' ? 'badge-bear' : 'badge-neutral'}">${(s.direction || 'hold').toUpperCase()}</span> <span style="font-size:11px;color:var(--fg3)">Confidence: ${s.confidence || 50}%</span></h4>
+        <p>${s.reasoning || 'No reasoning provided.'}</p>
+        <div style="font-size:11px;color:var(--fg3);margin-top:4px">Timeframe: ${s.timeframe || 'N/A'}</div>
+      </div>
+    `).join('');
+  } catch (e) {
+    signalsOutput.innerHTML = `<div style="color:var(--red);padding:12px">Error: ${e.message}</div>`;
+  }
+
+  status.textContent = '✓ Signals generated';
+  status.style.color = 'var(--green)';
+}
+
+// ── Render Results ──
+function renderResults() {
+  const container = document.getElementById('results-list');
+  container.innerHTML = sentimentResults.map(r => {
+    const score = r.score || 0.5;
+    const cls = score >= 0.7 ? 'high' : score >= 0.4 ? 'mid' : 'low';
+    return `<div class="sentiment-item">
+      <div class="sentiment-score ${cls}">${Math.round(score * 100)}</div>
+      <div>
+        <div class="sentiment-text">${escapeHtml(r.text || r.original || '')}</div>
+        <div class="sentiment-meta">
+          <span class="badge badge-${r.sentiment === 'bullish' ? 'bull' : r.sentiment === 'bearish' ? 'bear' : 'neutral'}">${r.sentiment || 'neutral'}</span>
+          <span style="margin-left:6px">${r.category || 'general'}</span>
+          ${(r.keyPhrases || []).slice(0, 3).map(p => `<span style="margin-left:4px;font-size:10px;color:var(--accent)">#${p}</span>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Update avg sentiment KPI
+  const avg = sentimentResults.reduce((s, r) => s + (r.score || 0.5), 0) / Math.max(sentimentResults.length, 1);
+  document.getElementById('kpi-avg').textContent = Math.round(avg * 100);
+  document.getElementById('kpi-avg').style.color = avg >= 0.6 ? 'var(--green)' : avg >= 0.4 ? 'var(--orange)' : 'var(--red)';
+  document.getElementById('kpi-total').textContent = sentimentResults.length;
+}
+
+function escapeHtml(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── Charts ──
+function updateCharts() {
+  const bull = sentimentResults.filter(r => r.sentiment === 'bullish').length;
+  const bear = sentimentResults.filter(r => r.sentiment === 'bearish').length;
+  const neutral = sentimentResults.length - bull - bear;
+  chartDist.data.datasets[0].data = [bull, bear, neutral];
+  chartDist.update();
+
+  const cats = {};
+  sentimentResults.forEach(r => {
+    const cat = r.category || 'general';
+    if (!cats[cat]) cats[cat] = [];
+    cats[cat].push(r.score || 0.5);
+  });
+  const labels = Object.keys(cats);
+  const scores = labels.map(l => cats[l].reduce((s, v) => s + v, 0) / cats[l].length);
+  chartCategories.data.labels = labels;
+  chartCategories.data.datasets[0].data = scores;
+  chartCategories.data.datasets[0].backgroundColor = scores.map(s => s >= 0.6 ? 'rgba(34,197,94,0.5)' : s >= 0.4 ? 'rgba(245,158,11,0.5)' : 'rgba(239,68,68,0.5)');
+  chartCategories.update();
+}
+
+// ── Sample Data ──
+function loadSample() {
+  const samples = [
+    "Bitcoin just broke $100k! This is the beginning of the supercycle 🚀",
+    "ETH gas fees are insane, can't even swap without paying $50",
+    "Solana ecosystem is booming, so many new DeFi protocols launching",
+    "NFT market is completely dead, lost 90% on my collection",
+    "Institutional money flowing into BTC ETFs, very bullish signal",
+    "Another exchange hack... when will people learn to self-custody",
+    "Layer 2 solutions are the future, mainnet is too expensive",
+    "The Fed might cut rates, crypto usually pumps on dovish signals",
+    "My altcoin portfolio is down 80%, should have just held BTC",
+    "DeFi yields are back, found a protocol paying 20% APR on stablecoins",
+    "AI tokens are the new meta, $RNDR $TAO $FET going parabolic",
+    "Whale alert: 10,000 BTC moved to exchange, dump incoming?",
+    "Bitcoin dominance at 60%, altseason cancelled",
+    "Regulatory clarity coming, SEC dropping cases against crypto firms",
+    "Memecoins are gambling, not investing. Change my mind.",
+    "On-chain metrics show accumulation phase, smart money buying",
+    "Another rug pull on Solana, $2M drained from liquidity pool",
+    "Bitcoin halving effect still hasn't played out, supply shock incoming",
+    "Stablecoin market cap at all time high, dry powder ready",
+    "Crypto Twitter is pure hopium, everyone calling for $200k BTC",
+  ];
+  document.getElementById('input-text').value = samples.join('\n');
+}
+
+function clearAll() {
+  document.getElementById('input-text').value = '';
+  sentimentResults = [];
+  document.getElementById('results-list').innerHTML = '<div style="text-align:center;padding:40px;color:var(--fg3)">Analyze text to see results.</div>';
+  document.getElementById('narrative-output').innerHTML = '<div style="text-align:center;padding:40px;color:var(--fg3)">Run deep analysis.</div>';
+}
+
+// ── History ──
+function saveToHistory(count) {
+  history.unshift({ ts: Date.now(), count, avg: sentimentResults.reduce((s, r) => s + (r.score || 0.5), 0) / Math.max(sentimentResults.length, 1), calls: totalCalls });
+  localStorage.setItem(HIST_KEY, JSON.stringify(history.slice(0, 50)));
+  renderHistory();
+}
+
+function renderHistory() {
+  document.getElementById('history-list').innerHTML = history.length ? history.map(h => `
+    <div style="padding:10px 14px;border-bottom:1px solid var(--border);font-size:12px">
+      <div style="font-weight:500">${h.count} items analyzed</div>
+      <div style="color:var(--fg3);font-size:11px">${new Date(h.ts).toLocaleString()} · Avg: ${Math.round(h.avg * 100)} · ${h.calls} calls</div>
+    </div>
+  `).join('') : '<div style="padding:20px;text-align:center;color:var(--fg3)">No history yet.</div>';
+}
+
+function exportHistory() {
+  const csv = 'timestamp,count,avg_sentiment,calls\n' + history.map(h => `${new Date(h.ts).toISOString()},${h.count},${h.avg.toFixed(3)},${h.calls}`).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'sentiment-history.csv'; a.click();
+}
+
+// ── Init ──
+initCharts();
+renderHistory();
+</script>
+</body>
+</html>

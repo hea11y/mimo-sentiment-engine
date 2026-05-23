@@ -1,0 +1,10 @@
+{
+  "name": "mimo-sentinel-sentiment",
+  "version": "1.0.0",
+  "description": "Crypto Sentiment Intelligence Dashboard powered by MiMo AI",
+  "private": true,
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  }
+}
